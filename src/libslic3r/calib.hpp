@@ -26,7 +26,8 @@ enum class CalibMode : int {
     Calib_Retraction_tower,
     Calib_Input_shaping_freq,
     Calib_Input_shaping_damp,
-    Calib_Cornering
+    Calib_Cornering,
+    Calib_Ironing
 };
 
 enum class CalibState { Start = 0, Preset, Calibration, CoarseSave, FineCalibration, Save, Finish };
@@ -42,9 +43,24 @@ struct Calib_Params
     std::string shaper_type;
     std::vector<double> accelerations;
     std::vector<double> speeds;
+    // Orca: secondary axis for the ironing grid calibration (primary axis uses start/end/step)
+    double flow_start = 0, flow_end = 0, flow_step = 0;
 
     CalibMode mode;
 };
+
+struct IroningGridPoint { double speed; double flow; };
+struct IroningGrid
+{
+    int n_speed = 0;
+    int n_flow  = 0;
+    // Row-major: flow varies by row (outer), speed by column (inner).
+    std::vector<IroningGridPoint> points;
+    bool empty() const { return points.empty(); }
+};
+// Expands the ironing calibration ranges into a grid, capped at 400 points.
+// Returns an empty grid if the parameters are invalid or exceed the cap.
+IroningGrid generate_ironing_grid(const Calib_Params& params);
 
 enum FlowRatioCalibrationType {
     COMPLETE_CALIBRATION = 0,

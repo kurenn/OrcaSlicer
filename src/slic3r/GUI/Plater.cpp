@@ -13656,6 +13656,120 @@ void Plater::Calib_Cornering(const Calib_Params& params)
     p->background_process.fff_print()->set_calib_params(params);
 }
 
+void Plater::calib_ironing(const Calib_Params& params, InfillPattern pattern)
+{
+    const auto grid = generate_ironing_grid(params);
+    if (grid.empty()) {
+        MessageDialog(this, _L("Please input valid values for the ironing speed and flow ranges."), _L("Warning"), wxOK | wxICON_WARNING).ShowModal();
+        return;
+    }
+
+    const int n_speed = grid.n_speed;
+    const int n_flow  = grid.n_flow;
+
+    constexpr double cyl_diameter = 15.;
+    constexpr double grid_pitch = 18.;
+
+    auto printer_config = &wxGetApp().preset_bundle->printers.get_edited_preset().config;
+    const auto& bed_shape = printer_config->option<ConfigOptionPoints>("printable_area")->values;
+    const Vec2d bed_center = get_extents(bed_shape).center();
+
+    // Every cylinder must fit the printable area (including circular/custom beds) and stay clear of any excluded regions.
+    const float clearance = float(scale_(cyl_diameter / 2. + 2.));
+    const Polygons usable_area = offset(Polygon::new_scale(bed_shape), -clearance);
+    Polygons excluded_area;
+    if (const auto* exclude_opt = printer_config->option<ConfigOptionPoints>("bed_exclude_area"); exclude_opt && exclude_opt->values.size() >= 3)
+        excluded_area = offset(Polygon::new_scale(exclude_opt->values), clearance);
+    bool fits = !usable_area.empty();
+    for (size_t idx = 0; fits && idx < grid.points.size(); ++idx) {
+        const Point pos = Point::new_scale(bed_center.x() + (int(idx) % n_speed - (n_speed - 1) / 2.0) * grid_pitch,
+                                           bed_center.y() + (int(idx) / n_speed - (n_flow - 1) / 2.0) * grid_pitch);
+        fits = std::any_of(usable_area.begin(), usable_area.end(), [&pos](const Polygon& poly) { return poly.contains(pos); }) &&
+               std::none_of(excluded_area.begin(), excluded_area.end(), [&pos](const Polygon& poly) { return poly.contains(pos); });
+    }
+    if (!fits) {
+        MessageDialog(this, _L("The ironing test grid does not fit the printable area; reduce the ranges or increase the steps."), _L("Warning"), wxOK | wxICON_WARNING).ShowModal();
+        return;
+    }
+
+    if (new_project(false, false, L"Ironing test") == wxID_CANCEL)
+        return;
+    wxGetApp().mainframe->select_tab(size_t(MainFrame::tp3DEditor));
+
+    auto print_config = &wxGetApp().preset_bundle->prints.get_edited_preset().config;
+    printer_config = &wxGetApp().preset_bundle->printers.get_edited_preset().config;
+
+    const double nozzle = printer_config->option<ConfigOptionFloats>("nozzle_diameter")->get_at(0);
+    const double layer_height = nozzle / 2.0;
+    const double first_layer = std::max(print_config->option<ConfigOptionFloat>("initial_layer_print_height")->value, layer_height);
+    const double h = first_layer + 7 * layer_height;
+    const size_t filament_cnt = std::max<size_t>(1, wxGetApp().preset_bundle->filament_presets.size());
+
+    ModelObject* proto = model().add_object();
+    proto->name = "ironing_s" + std::to_string(int(std::lround(grid.points.front().speed))) + "_f" + std::to_string(int(std::lround(grid.points.front().flow)));
+    ModelVolume* proto_volume = proto->add_volume(TriangleMesh(its_make_cylinder(cyl_diameter / 2., h)));
+    proto_volume->name = proto->name;
+    proto->add_instance();
+    proto->invalidate_bounding_box();
+
+    const Vec3d plate_origin = get_partplate_list().get_plate(0)->get_origin();
+    const double center_x = plate_origin.x() + bed_center.x();
+    const double center_y = plate_origin.y() + bed_center.y();
+
+    std::vector<size_t> object_idxs;
+    for (size_t idx = 0; idx < grid.points.size(); ++idx) {
+        const auto& point = grid.points[idx];
+        const int i = int(idx) % n_speed;
+        const int j = int(idx) / n_speed;
+
+        ModelObject* obj = (idx == 0) ? proto : model().add_object(*proto);
+        const size_t obj_idx = std::distance(model().objects.begin(), std::find(model().objects.begin(), model().objects.end(), obj));
+        obj->name = "ironing_s" + std::to_string(int(std::lround(point.speed))) + "_f" + std::to_string(int(std::lround(point.flow)));
+
+        auto& obj_config = obj->config;
+        obj_config.set_key_value("ironing_type", new ConfigOptionEnum<IroningType>(IroningType::TopmostOnly));
+        obj_config.set_key_value("ironing_pattern", new ConfigOptionEnum<InfillPattern>(pattern));
+        obj_config.set_key_value("ironing_speed", new ConfigOptionFloat(point.speed));
+        obj_config.set_key_value("ironing_flow", new ConfigOptionPercent(point.flow));
+        obj_config.set_key_value("wall_loops", new ConfigOptionInt(2));
+        obj_config.set_key_value("top_shell_layers", new ConfigOptionInt(4));
+        obj_config.set_key_value("bottom_shell_layers", new ConfigOptionInt(2));
+        obj_config.set_key_value("sparse_infill_density", new ConfigOptionPercent(15));
+        obj_config.set_key_value("top_surface_pattern", new ConfigOptionEnum<InfillPattern>(ipMonotonic));
+        obj_config.set_key_value("seam_slope_type", new ConfigOptionEnum<SeamScarfType>(SeamScarfType::None));
+        // Non-nil per-filament ironing overrides would shadow the per-object values above (Fill.cpp
+        // prefers them), so nil them per object for every filament slot.
+        obj_config.set_key_value("filament_ironing_flow", new ConfigOptionPercentsNullable(filament_cnt, ConfigOptionPercentsNullable::nil_value()));
+        obj_config.set_key_value("filament_ironing_speed", new ConfigOptionFloatsNullable(filament_cnt, ConfigOptionFloatsNullable::nil_value()));
+        obj_config.set_key_value("filament_ironing_spacing", new ConfigOptionFloatsNullable(filament_cnt, ConfigOptionFloatsNullable::nil_value()));
+        obj_config.set_key_value("filament_ironing_inset", new ConfigOptionFloatsNullable(filament_cnt, ConfigOptionFloatsNullable::nil_value()));
+
+        const double x = center_x + (i - (n_speed - 1) / 2.0) * grid_pitch;
+        const double y = center_y + (j - (n_flow - 1) / 2.0) * grid_pitch;
+        obj->instances[0]->set_offset(Vec3d(x, y, 0));
+        obj->ensure_on_bed();
+        get_partplate_list().add_to_plate(int(obj_idx), 0, 0);
+
+        object_idxs.emplace_back(obj_idx);
+        sidebar().obj_list()->add_object_to_list(obj_idx);
+    }
+
+    print_config->set_key_value("layer_height", new ConfigOptionFloat(layer_height));
+    print_config->set_key_value("initial_layer_print_height", new ConfigOptionFloat(first_layer));
+    print_config->set_key_value("spiral_mode", new ConfigOptionBool(false));
+    printer_config->set_key_value("resonance_avoidance", new ConfigOptionBool{false});
+
+    wxGetApp().get_tab(Preset::TYPE_PRINT)->update_dirty();
+    wxGetApp().get_tab(Preset::TYPE_FILAMENT)->update_dirty();
+    wxGetApp().get_tab(Preset::TYPE_PRINTER)->update_dirty();
+    wxGetApp().get_tab(Preset::TYPE_PRINT)->reload_config();
+    wxGetApp().get_tab(Preset::TYPE_FILAMENT)->reload_config();
+    wxGetApp().get_tab(Preset::TYPE_PRINTER)->reload_config();
+
+    changed_objects(object_idxs);
+    p->background_process.fff_print()->set_calib_params(params);
+}
+
 BuildVolume_Type Plater::get_build_volume_type() const { return p->bed.get_build_volume_type(); }
 
 void Plater::import_zip_archive()
