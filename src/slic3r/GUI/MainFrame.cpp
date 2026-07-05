@@ -3379,6 +3379,15 @@ void MainFrame::init_menubar_as_editor()
         }, "", nullptr,
         [this]() {return m_plater->is_view3D_shown();; }, this);
 
+    // Ironing
+    append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Ironing"), _L("Calibrate ironing speed and flow"),
+        [this](wxCommandEvent&) {
+            auto dlg = new Ironing_Test_Dlg((wxWindow*)this, wxID_ANY, m_plater);
+            dlg->ShowModal();
+            dlg->Destroy();
+        }, "", nullptr,
+        [this]() {return m_plater->is_view3D_shown();; }, this);
+
     // Input Shaping (with submenu)
     auto input_shaping_menu = new wxMenu();
     append_menu_item(
@@ -3487,6 +3496,15 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(calib_menu, wxID_ANY, _L("Cornering"), _L("Cornering calibration"),
         [this](wxCommandEvent&) {
             auto dlg = new Cornering_Test_Dlg((wxWindow*)this, wxID_ANY, m_plater);
+            dlg->ShowModal();
+            dlg->Destroy();
+        }, "", nullptr,
+        [this]() {return m_plater->is_view3D_shown();; }, this);
+
+    // Ironing
+    append_menu_item(calib_menu, wxID_ANY, _L("Ironing"), _L("Calibrate ironing speed and flow"),
+        [this](wxCommandEvent&) {
+            auto dlg = new Ironing_Test_Dlg((wxWindow*)this, wxID_ANY, m_plater);
             dlg->ShowModal();
             dlg->Destroy();
         }, "", nullptr,

@@ -7,6 +7,42 @@
 
 namespace Slic3r {
 
+IroningGrid generate_ironing_grid(const Calib_Params& params)
+{
+    if (params.step <= 0 || params.flow_step <= 0)
+        return {};
+    if (params.end < params.start || params.flow_end < params.flow_start)
+        return {};
+    if (params.start < 1)
+        return {};
+    if (params.flow_start <= 0 || params.flow_end > 100)
+        return {};
+
+    // Counted in doubles before any int conversion so degenerate steps cannot overflow or allocate.
+    const double n_speed_d = std::floor((params.end - params.start) / params.step + EPSILON) + 1;
+    const double n_flow_d  = std::floor((params.flow_end - params.flow_start) / params.flow_step + EPSILON) + 1;
+    if (n_speed_d * n_flow_d > 400.)
+        return {};
+
+    IroningGrid grid;
+    grid.n_speed = int(n_speed_d);
+    grid.n_flow  = int(n_flow_d);
+    // The EPSILON-inclusive count may overshoot a non-integral range end; trim it back.
+    while (grid.n_speed > 1 && params.start + (grid.n_speed - 1) * params.step > params.end + params.step * 1e-9)
+        --grid.n_speed;
+    while (grid.n_flow > 1 && params.flow_start + (grid.n_flow - 1) * params.flow_step > params.flow_end + params.flow_step * 1e-9)
+        --grid.n_flow;
+
+    grid.points.resize(size_t(grid.n_speed) * size_t(grid.n_flow));
+    for (int j = 0; j < grid.n_flow; ++j) {
+        for (int i = 0; i < grid.n_speed; ++i) {
+            grid.points[j * grid.n_speed + i] = {params.start + i * params.step, params.flow_start + j * params.flow_step};
+        }
+    }
+
+    return grid;
+}
+
 // Calculate the optimal Pressure Advance speed
 float CalibPressureAdvance::find_optimal_PA_speed(const DynamicPrintConfig &config, double line_width, double layer_height, int extruder_id, int filament_idx)
 {

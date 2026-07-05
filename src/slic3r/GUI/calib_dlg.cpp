@@ -1450,6 +1450,162 @@ void Cornering_Test_Dlg::on_dpi_changed(const wxRect& suggested_rect) {
     Fit();
 }
 
+// Ironing_Test_Dlg
+//
+
+Ironing_Test_Dlg::Ironing_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* plater)
+    : DPIDialog(parent, id, _L("Ironing"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE), m_plater(plater)
+{
+    SetBackgroundColour(*wxWHITE); // make sure background color set for dialog
+    SetForegroundColour(wxColour("#363636"));
+    SetFont(Label::Body_14);
+
+    wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
+    SetSizer(v_sizer);
+
+    wxString start_str   = _L("Start: ");
+    wxString end_str     = _L("End: ");
+    wxString step_str    = _L("Step") + ": ";
+    wxString pattern_str = _L("Ironing pattern") + ": ";
+    int text_max = GetTextMax(this, std::vector<wxString>{start_str, end_str, step_str, pattern_str});
+
+    auto st_size = wxSize(text_max, -1);
+    auto ti_size = FromDIP(wxSize(120, -1));
+
+    // Ironing speed
+    LabeledStaticBox* speed_stb = new LabeledStaticBox(this, _L("Ironing speed"));
+    wxStaticBoxSizer* speed_sizer = new wxStaticBoxSizer(speed_stb, wxVERTICAL);
+
+    speed_sizer->AddSpacer(FromDIP(5));
+
+    auto speed_start_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto speed_start_text = new wxStaticText(this, wxID_ANY, start_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
+    m_tiSpeedStart = new TextInput(this, "10", _L("mm/s"), "", wxDefaultPosition, ti_size);
+    m_tiSpeedStart->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
+    speed_start_sizer->Add(speed_start_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    speed_start_sizer->Add(m_tiSpeedStart  , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    speed_sizer->Add(speed_start_sizer, 0, wxLEFT, FromDIP(3));
+
+    auto speed_end_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto speed_end_text = new wxStaticText(this, wxID_ANY, end_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
+    m_tiSpeedEnd = new TextInput(this, "100", _L("mm/s"), "", wxDefaultPosition, ti_size);
+    m_tiSpeedEnd->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
+    speed_end_sizer->Add(speed_end_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    speed_end_sizer->Add(m_tiSpeedEnd  , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    speed_sizer->Add(speed_end_sizer, 0, wxLEFT, FromDIP(3));
+
+    auto speed_step_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto speed_step_text = new wxStaticText(this, wxID_ANY, step_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
+    m_tiSpeedStep = new TextInput(this, "10", _L("mm/s"), "", wxDefaultPosition, ti_size);
+    m_tiSpeedStep->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
+    speed_step_sizer->Add(speed_step_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    speed_step_sizer->Add(m_tiSpeedStep  , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    speed_sizer->Add(speed_step_sizer, 0, wxLEFT, FromDIP(3));
+
+    speed_sizer->AddSpacer(FromDIP(5));
+
+    v_sizer->Add(speed_sizer, 0, wxTOP | wxRIGHT | wxLEFT | wxEXPAND, FromDIP(10));
+    v_sizer->AddSpacer(FromDIP(5));
+
+    // Ironing flow
+    LabeledStaticBox* flow_stb = new LabeledStaticBox(this, _L("Ironing flow"));
+    wxStaticBoxSizer* flow_sizer = new wxStaticBoxSizer(flow_stb, wxVERTICAL);
+
+    flow_sizer->AddSpacer(FromDIP(5));
+
+    auto flow_start_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto flow_start_text = new wxStaticText(this, wxID_ANY, start_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
+    m_tiFlowStart = new TextInput(this, "10", "%", "", wxDefaultPosition, ti_size);
+    m_tiFlowStart->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
+    flow_start_sizer->Add(flow_start_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    flow_start_sizer->Add(m_tiFlowStart  , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    flow_sizer->Add(flow_start_sizer, 0, wxLEFT, FromDIP(3));
+
+    auto flow_end_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto flow_end_text = new wxStaticText(this, wxID_ANY, end_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
+    m_tiFlowEnd = new TextInput(this, "100", "%", "", wxDefaultPosition, ti_size);
+    m_tiFlowEnd->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
+    flow_end_sizer->Add(flow_end_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    flow_end_sizer->Add(m_tiFlowEnd  , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    flow_sizer->Add(flow_end_sizer, 0, wxLEFT, FromDIP(3));
+
+    auto flow_step_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto flow_step_text = new wxStaticText(this, wxID_ANY, step_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
+    m_tiFlowStep = new TextInput(this, "10", "%", "", wxDefaultPosition, ti_size);
+    m_tiFlowStep->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
+    flow_step_sizer->Add(flow_step_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    flow_step_sizer->Add(m_tiFlowStep  , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    flow_sizer->Add(flow_step_sizer, 0, wxLEFT, FromDIP(3));
+
+    flow_sizer->AddSpacer(FromDIP(5));
+
+    v_sizer->Add(flow_sizer, 0, wxTOP | wxRIGHT | wxLEFT | wxEXPAND, FromDIP(10));
+    v_sizer->AddSpacer(FromDIP(5));
+
+    // Ironing pattern
+    auto pattern_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto pattern_text = new wxStaticText(this, wxID_ANY, pattern_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
+    m_cbPattern = new ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, nullptr, wxCB_READONLY);
+    m_cbPattern->Append(_L("Rectilinear"));
+    m_cbPattern->Append(_L("Concentric"));
+    m_cbPattern->SetSelection(0);
+    // ORCA: explicit set value to ensure display on Windows
+    m_cbPattern->SetValue(m_cbPattern->GetString(0));
+    pattern_sizer->Add(pattern_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    pattern_sizer->Add(m_cbPattern , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    v_sizer->Add(pattern_sizer, 0, wxTOP | wxRIGHT | wxLEFT | wxEXPAND, FromDIP(10));
+    v_sizer->AddSpacer(FromDIP(5));
+
+    auto dlg_btns = new DialogButtons(this, {"OK"});
+
+    auto bottom_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto wiki = new HyperLink(this, _L("Wiki Guide"), "https://www.orcaslicer.com/wiki/ironing_calib");
+    bottom_sizer->Add(wiki, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(20));
+    bottom_sizer->AddStretchSpacer();
+    bottom_sizer->Add(dlg_btns, 0, wxEXPAND);
+    v_sizer->Add(bottom_sizer, 0, wxEXPAND);
+
+    dlg_btns->GetOK()->Bind(wxEVT_BUTTON, &Ironing_Test_Dlg::on_start, this);
+
+    wxGetApp().UpdateDlgDarkUI(this);
+
+    Layout();
+    Fit();
+    v_sizer->SetSizeHints(this);
+}
+
+Ironing_Test_Dlg::~Ironing_Test_Dlg() {
+    // Disconnect Events
+}
+
+void Ironing_Test_Dlg::on_start(wxCommandEvent& event) {
+    bool read_double = true;
+    read_double = read_double && m_tiSpeedStart->GetTextCtrl()->GetValue().ToDouble(&m_params.start);
+    read_double = read_double && m_tiSpeedEnd->GetTextCtrl()->GetValue().ToDouble(&m_params.end);
+    read_double = read_double && m_tiSpeedStep->GetTextCtrl()->GetValue().ToDouble(&m_params.step);
+    read_double = read_double && m_tiFlowStart->GetTextCtrl()->GetValue().ToDouble(&m_params.flow_start);
+    read_double = read_double && m_tiFlowEnd->GetTextCtrl()->GetValue().ToDouble(&m_params.flow_end);
+    read_double = read_double && m_tiFlowStep->GetTextCtrl()->GetValue().ToDouble(&m_params.flow_step);
+
+    if (!read_double || generate_ironing_grid(m_params).empty()) {
+        MessageDialog msg_dlg(nullptr, _L("Please input valid values:\nspeed start >= 1\nflow start > 0, flow end <= 100\nend >= start and step > 0 for both axes\ntotal grid points (speed count x flow count) <= 400"), wxEmptyString, wxICON_WARNING | wxOK);
+        msg_dlg.ShowModal();
+        return;
+    }
+
+    m_params.mode = CalibMode::Calib_Ironing;
+
+    InfillPattern pattern = (m_cbPattern->GetSelection() == 1) ? ipConcentric : ipRectilinear;
+
+    m_plater->calib_ironing(m_params, pattern);
+    EndModal(wxID_OK);
+}
+
+void Ironing_Test_Dlg::on_dpi_changed(const wxRect& suggested_rect) {
+    this->Refresh();
+    Fit();
+}
+
 // FlowRateCalibrationDialog
 //
 FlowRateCalibrationDialog::FlowRateCalibrationDialog(wxWindow* parent, wxWindowID id, Plater* plater)

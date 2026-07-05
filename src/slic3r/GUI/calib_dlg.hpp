@@ -181,6 +181,27 @@ protected:
     Plater* m_plater;
 };
 
+class Ironing_Test_Dlg : public DPIDialog
+{
+public:
+    Ironing_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* plater);
+    ~Ironing_Test_Dlg();
+    void on_dpi_changed(const wxRect& suggested_rect) override;
+
+protected:
+    virtual void on_start(wxCommandEvent& event);
+    Calib_Params m_params;
+
+    TextInput* m_tiSpeedStart;
+    TextInput* m_tiSpeedEnd;
+    TextInput* m_tiSpeedStep;
+    TextInput* m_tiFlowStart;
+    TextInput* m_tiFlowEnd;
+    TextInput* m_tiFlowStep;
+    ComboBox* m_cbPattern;
+    Plater* m_plater;
+};
+
 class FlowRateCalibrationDialog : public DPIDialog
 {
 public:
